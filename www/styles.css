@@ -1,0 +1,74 @@
+/* Clean white navbar */
+.navbar {
+  position: sticky !important;
+  top: 0;
+  z-index: 9999;
+  background-color: #FFFFFF !important;
+  border-bottom: 1px solid #E0E0E0;
+  padding: 10px 20px;
+}
+
+/* Nav items as buttons */
+.navbar-nav .nav-link {
+  background-color: #F0F0F0;
+  border-radius: 20px !important;
+  margin: 0 5px;
+  padding: 6px 18px !important;
+  color: #2C3E50 !important;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+}
+
+/* Active tab */
+.navbar-nav .nav-link.active {
+  background-color: #2C3E50 !important;
+  color: #FFFFFF !important;
+}
+
+/* Hover */
+.navbar-nav .nav-link:hover {
+  background-color: #D0D0D0 !important;
+}
+
+/* Title styling */
+.navbar-brand {
+  font-family: 'Playfair Display', serif;
+  font-size: 1.1rem;
+  color: #2C3E50 !important;
+  font-weight: 700;
+  display: block !important;  /* ← forces display */
+  visibility: visible !important;
+}
+
+.girafe-output { width: 100% !important; }
+
+.card-body { padding: 0.75rem; }
+
+
+
+.shiny-input-radiogroup .radio-inline input { display: none; }
+.shiny-input-radiogroup .radio-inline label {
+  background: #F0F0F0;
+  border-radius: 20px;
+  padding: 6px 14px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+.shiny-input-radiogroup .radio-inline input:checked + label {
+  background: #2C3E50;
+  color: white;
+}
+
+/* styles.css */
+.bslib-value-box {
+  min-height: 40px !important;
+  font-size: 0.30rem !important;
+}
+.bslib-value-box .value-box-value {
+  font-size: 0.50rem !important;
+}
+
+/* styles.css */
+.bslib-value-box {
+  text-align: center !important;
+}

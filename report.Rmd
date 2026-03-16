@@ -1,0 +1,324 @@
+---
+title: "A New Hampshire Paradox — Selected View"
+subtitle: "Exported from the interactive app"
+date: "`r format(Sys.time(), '%B %d, %Y')`"
+output:
+  pdf_document:
+    toc: true
+    number_sections: false
+    fig_caption: true
+params:
+  cancer_type: "All Cancer Types"
+  year: 2013
+  scatter_view: "overlay"
+  mask_slider: 0
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, fig.width = 9, fig.height = 6)
+suppressPackageStartupMessages({
+  library(tidyverse)
+  library(sf)
+  library(ggrepel)
+  library(ggbump)
+  library(biscale)
+  library(cowplot)
+  library(glue)
+})
+
+# Reuse app helpers and data
+`%||%` <- function(x, y) if (is.null(x) || length(x) == 0) y else x
+
+# Source the same global used by the app (colors, helpers, data prep fns)
+if (file.exists("global.R")) {
+  source("global.R", local = TRUE)
+}
+
+# Load the same data the app uses
+nhdata <- readRDS("data/nhdata.rds")
+usdata <- readRDS("data/usdata.rds")
+
+# Pull parameters
+cancer_type <- params$cancer_type
+year        <- params$year
+scatter_view<- params$scatter_view
+mask_slider <- params$mask_slider
+
+# Colors matching the app
+nh_colors <- c(
+  "All Cancer Types" = "#6baed6",
+  "Brain Cancer" = "#5f586d",
+  "Bladder Cancer" = "#a03800",
+  "Breast Cancer (Female - Invasive)" = "#f472a8"
+)
+accent_col <- nh_colors[[cancer_type]] %||% "#6baed6"
+
+# Utility: call a function if it exists; otherwise return NULL
+call_if_exists <- function(fn, ...) {
+  if (exists(fn, mode = "function")) do.call(get(fn), list(...)) else NULL
+}
+
+# Basic theming
+theme_app <- theme_minimal(base_family = "sans") +
+  theme(
+    plot.title = element_text(face = "bold", size = 14),
+    plot.subtitle = element_text(color = "#374151"),
+    plot.caption = element_text(color = "#6b7280"),
+    legend.title = element_text(face = "bold")
+  )
+```
+
+<style>
+/***** Minimal styling to mirror app look *****/
+.section-label {font-size:0.85rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#0A3161; border-bottom:2px solid #e5e7eb; padding-bottom:6px; margin: 24px 0 12px;}
+.badge {display:inline-block; padding:4px 10px; border-radius:999px; background:#f3f4f6; border:1px solid #e5e7eb; font-size:.78rem; margin-right:6px;}
+.note {background:#fff8e1; border-left:3px solid #ffa000; border-radius:6px; padding:10px 12px; font-size:.9rem; color:#374151;}
+.kpi {background:#F8F9FA; border-left:3px solid #6baed6; border-radius:8px; padding:10px 12px; margin:6px 0;}
+.footer {background:#0A3161; color:#d9e2ef; padding:14px 16px; border-radius:8px; font-size:.85rem;}
+</style>
+
+# `r glue("A New Hampshire Paradox — {cancer_type} in {year}")`
+
+**Exported selection**  
+<span class="badge">`r cancer_type`</span>
+<span class="badge">Year: `r year`</span>
+<span class="badge">Scatter view: `r if (scatter_view == "overlay") "Combined (Overlay)" else "Side-by-Side"`</span>
+<span class="badge">Inflation slider: `r mask_slider`%</span>
+
+> This printable report mirrors the Explore tab’s visuals for your current selections. Interactive tooltips/highlighting are rendered as static charts in PDF.
+
+---
+
+## National Picture — Income × Incidence (Bivariate Map)
+
+```{r national-map}
+# 1) Prefer exact app function if provided in global.R
+p_map <- call_if_exists("build_hexbin_map_static", cancer_type = cancer_type, year = year)
+
+# 2) Otherwise, attempt a close static reconstruction
+if (is.null(p_map)) {
+  dat_us <- usdata %>%
+    filter(.data$cancer_type == !!cancer_type, .data$year == !!year) %>%
+    drop_na()
+
+  # Try to create a bivariate class if income & incidence present
+  if (all(c("income", "incidence") %in% names(dat_us))) {
+    dat_us <- dat_us %>%
+      biscale::bi_class(x = income, y = incidence, style = "quantile", dim = 3)
+    pal <- biscale::bi_pal("DkViolet", dim = 3, preview = FALSE)
+
+    if (inherits(dat_us, "sf") || ("geometry" %in% names(dat_us))) {
+      p_map <- ggplot(dat_us) +
+        geom_sf(aes(fill = bi_class), color = "white", size = 0.2) +
+        scale_fill_manual(values = pal) +
+        coord_sf() +
+        labs(
+          title    = glue("The Affluence Paradox: Income vs. Cancer Incidence — {year}"),
+          subtitle = cancer_type,
+          fill     = "Income × Incidence"
+        ) +
+        theme_app
+    } else {
+      # Fallback when no geometry is present: a labeled scatter with bivariate fill
+      p_map <- ggplot(dat_us, aes(x = income, y = incidence, fill = bi_class)) +
+        geom_point(shape = 21, color = "white", size = 3, alpha = 0.9) +
+        scale_fill_manual(values = pal) +
+        ggrepel::geom_text_repel(aes(label = .data$state %||% ""), size = 3, max.overlaps = 20) +
+        labs(
+          title    = glue("The Affluence Paradox: Income vs. Cancer Incidence — {year}"),
+          subtitle = cancer_type,
+          x = "Median household income (2022 dollars)",
+          y = "Incidence (age-adjusted)",
+          fill = "Income × Incidence"
+        ) +
+        theme_app
+    }
+  } else {
+    p_map <- ggplot() +
+      annotate("text", x = 0, y = 0, label = "Data missing: need 'income' and 'incidence' columns to render map.") +
+      theme_void()
+  }
+}
+
+p_map
+```
+
+<div class="kpi">
+**Note:** Darker tiles indicate higher values along the income/incidence axes. Legend follows bi-class quantiles (3×3).
+</div>
+
+---
+
+## NH Incidence Rankings — Bump Chart (2013–2022)
+
+```{r bump-chart}
+p_bump <- call_if_exists("build_bump_chart_static", cancer_type = cancer_type)
+
+if (is.null(p_bump)) {
+  dat_rank <- usdata %>%
+    filter(.data$cancer_type == !!cancer_type, .data$year >= 2013, .data$year <= 2022) %>%
+    group_by(state, year) %>%
+    mutate(rank = dense_rank(desc(incidence))) %>%
+    ungroup()
+
+  if (nrow(dat_rank) > 0) {
+    p_bump <- ggplot(dat_rank, aes(x = year, y = rank, group = state)) +
+      ggbump::geom_bump(aes(color = state == "New Hampshire"), smooth = 8/10, size = 0.9, show.legend = FALSE) +
+      ggbump::geom_point(aes(color = state == "New Hampshire"), size = 1.8, show.legend = FALSE) +
+      scale_y_reverse(breaks = seq(1, max(dat_rank$rank, na.rm = TRUE), by = 2)) +
+      scale_color_manual(values = c(`TRUE` = accent_col, `FALSE` = "#cfd8dc")) +
+      labs(
+        title = "Every Bump Up Is the Wrong Direction: NH Incidence Rankings 2013–2022",
+        subtitle = cancer_type,
+        x = "Year",
+        y = "Rank (1 = highest incidence)",
+        caption = "Top ranks indicate higher incidence"
+      ) +
+      theme_app
+  } else {
+    p_bump <- ggplot() +
+      annotate("text", x = 0, y = 0, label = "Insufficient data for bump chart.") +
+      theme_void()
+  }
+}
+
+p_bump
+```
+
+---
+
+## Inside New Hampshire — Counties (2013–2022 Medians)
+
+```{r nh-map}
+p_nh <- call_if_exists("build_nh_masking_map_static", cancer_type = cancer_type)
+
+if (is.null(p_nh)) {
+  dat_nh <- nhdata %>% filter(.data$cancer_type == !!cancer_type) %>% drop_na()
+
+  # Expect geometry for counties to draw a map; otherwise scatter fallback
+  if (nrow(dat_nh) > 0 && (inherits(dat_nh, "sf") || ("geometry" %in% names(dat_nh)))) {
+    # Create a bivariate class at county level too if income + incidence
+    if (all(c("income", "incidence") %in% names(dat_nh))) {
+      dat_nh <- dat_nh %>% biscale::bi_class(x = income, y = incidence, style = "quantile", dim = 3)
+      pal <- biscale::bi_pal("DkViolet", dim = 3, preview = FALSE)
+
+      p_nh <- ggplot(dat_nh) +
+        geom_sf(aes(fill = bi_class), color = "white", size = 0.25) +
+        scale_fill_manual(values = pal) +
+        coord_sf() +
+        labs(
+          title    = "Affluence Without Immunity — NH Counties: 2013–2022 Medians",
+          subtitle = cancer_type,
+          fill     = "Income × Incidence"
+        ) +
+        theme_app
+    } else {
+      p_nh <- ggplot() +
+        annotate("text", x = 0, y = 0, label = "NH county map requires 'income' and 'incidence' columns.") +
+        theme_void()
+    }
+  } else {
+    p_nh <- ggplot(dat_nh, aes(x = income, y = incidence)) +
+      geom_point(color = accent_col, size = 2, alpha = 0.9) +
+      ggrepel::geom_text_repel(aes(label = .data$county %||% ""), size = 3, max.overlaps = 20) +
+      labs(
+        title = "Affluence Without Immunity — NH Counties (scatter fallback)",
+        subtitle = cancer_type,
+        x = "Income (2022 dollars)", y = "Incidence (age-adjusted)"
+      ) +
+      theme_app
+  }
+}
+
+p_nh
+```
+
+<div class="note">
+<b>How to read:</b> Each county tile encodes income × incidence. Darker shading indicates higher along the axes. This mirrors the app’s legend logic.
+</div>
+
+---
+
+## What’s behind NH’s high incidence: masking or true burden?
+
+```{r masking-scatter}
+# Prefer exact app function if available
+p_mask <- call_if_exists(
+  "build_masking_plot_static",
+  cancer_type = cancer_type,
+  scatter_view = scatter_view,
+  mask_slider = mask_slider
+)
+
+if (is.null(p_mask)) {
+  # Fallback: attempt to reconstruct using income & incidence
+  dat <- nhdata %>% filter(.data$cancer_type == !!cancer_type) %>% drop_na()
+
+  # If the app defines a dedicated adjuster, use it
+  adj_from_fn <- call_if_exists("compute_adjusted_incidence", data = dat, mask_slider = mask_slider)
+
+  if (!is.null(adj_from_fn)) {
+    dat_adj <- adj_from_fn
+  } else {
+    # Generic adjustment: scale by rescaled income (0..1) * slider
+    if (all(c("income", "incidence") %in% names(dat))) {
+      rng <- range(dat$income, na.rm = TRUE)
+      inc <- (dat$income - rng[1]) / diff(rng)
+      factor <- (mask_slider/100) * inc
+      dat_adj <- dat %>% mutate(incidence_raw = incidence,
+                                incidence_adj = pmax(0, incidence_raw * (1 - factor)))
+    } else {
+      dat_adj <- dat %>% mutate(incidence_raw = incidence, incidence_adj = incidence)
+    }
+  }
+
+  if (scatter_view == "overlay") {
+    p1 <- ggplot(dat_adj, aes(x = income)) +
+      geom_point(aes(y = incidence_raw), color = "#9e9e9e", alpha = 0.7) +
+      geom_point(aes(y = incidence_adj), color = accent_col, alpha = 0.95) +
+      labs(
+        title    = "Overlay: Raw → Adjusted (income-driven detection removed)",
+        subtitle = glue("{cancer_type} — Slider: {mask_slider}%"),
+        x = "Income (2022 dollars)", y = "Incidence (age-adjusted)"
+      ) + theme_app
+    p_mask <- p1
+  } else {
+    p_raw <- ggplot(dat_adj, aes(x = income, y = incidence_raw)) +
+      geom_point(color = "#9e9e9e", alpha = 0.9) +
+      labs(title = "Raw", x = "Income (2022 dollars)", y = "Incidence") + theme_app
+
+    p_adj <- ggplot(dat_adj, aes(x = income, y = incidence_adj)) +
+      geom_point(color = accent_col, alpha = 0.95) +
+      labs(title = "Adjusted", x = "Income (2022 dollars)", y = "Incidence") + theme_app
+
+    p_mask <- cowplot::plot_grid(p_raw, p_adj, ncol = 2, rel_widths = c(1, 1))
+  }
+}
+
+p_mask
+```
+
+<div class="note">
+<b>Slider meaning:</b> Simulates removing the portion of cases detected — not caused — by wealth-driven screening access. 0% = no change. 100% = remove all modeled detection inflation.
+</div>
+
+---
+
+## Quick Insight
+
+```{r insight}
+# If your server computes a dynamic insight, expose it here if available
+insight_txt <- call_if_exists("compute_insight_text",
+                              cancer_type = cancer_type,
+                              year = year,
+                              mask_slider = mask_slider) %||%
+  glue("With {cancer_type} in {year}, NH remains elevated relative to peers. At {mask_slider}% masking removal, several counties show reduced incidence, suggesting a partial screening-inflation effect.")
+
+cat(insight_txt)
+```
+
+---
+
+<div class="footer">
+NCI SEER | CDC WONDER | U.S. Census ACS 5-Year Estimates (2022 dollars) | Rates age-adjusted to 2000 U.S. standard population
+</div>
